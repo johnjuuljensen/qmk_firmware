@@ -55,7 +55,7 @@ bool have_slept = false;
 bool prev_lid_closed = false;
 
 #ifndef MATRIX_COL_SETTLE_US
-#    define MATRIX_COL_SETTLE_US 20
+#    define MATRIX_COL_SETTLE_US 50
 #endif
 
 // DIAGNOSTIC: scan counter, to order and time readings in the debug console output
