@@ -54,6 +54,11 @@ const adc10ksample_t ADC_THRESHOLD = (adc10ksample_t) 29000;
 bool have_slept = false;
 bool prev_lid_closed = false;
 
+// Time for the rows to settle after driving a column low, before the first ADC read
+#ifndef MATRIX_COL_SETTLE_US
+#    define MATRIX_COL_SETTLE_US 20
+#endif
+
 adc10ksample_t to_voltage(adcsample_t sample) {
   int voltage = sample * 33000;
   return voltage / 1023;
@@ -341,6 +346,16 @@ bool matrix_scan_custom(matrix_row_t current_matrix[]) {
     for (int col = 0; col < MATRIX_COLS; col++) {
         // Drive column low so we can measure the resistors on each row in this column
         drive_col(col, false);
+
+        // Give the rows time to settle after the column switch. KSI0 is read
+        // first, and without this it still carries charge from the previous
+        // column: pressed keys on KSI0 read ~0.3-0.4V higher than on the other
+        // rows, and the next column of KSI0 shows a phantom reading just below
+        // ADC_THRESHOLD. That phantom raises pressed_in_row, which switches the
+        // threshold of the whole row between 1.0V and 2.0V, and a key that is
+        // half pressed then toggles between pressed and released (double and
+        // triple keypresses, mostly on KSI0 keys like M , . - and C X V).
+        wait_us(MATRIX_COL_SETTLE_US);
         for (int row = 0; row < MATRIX_ROWS; row++) {
             // Debug for keyboard. Row 5 and 6 don't seem to work
             //print("\n");
