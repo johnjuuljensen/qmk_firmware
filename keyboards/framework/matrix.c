@@ -54,6 +54,9 @@ const adc10ksample_t ADC_THRESHOLD = (adc10ksample_t) 29000;
 bool have_slept = false;
 bool prev_lid_closed = false;
 
+// DIAGNOSTIC: scan counter, to order and time readings in the debug console output
+static uint32_t diag_scan = 0;
+
 adc10ksample_t to_voltage(adcsample_t sample) {
   int voltage = sample * 33000;
   return voltage / 1023;
@@ -384,7 +387,36 @@ bool matrix_scan_custom(matrix_row_t current_matrix[]) {
             // Interpret ADC value as rows
             changed |= interpret_adc_row(current_matrix, voltages[row][col], col, row, threshold);
         }
+
+        // DIAGNOSTIC: the stock code above only prints readings it counts as pressed.
+        // Readings below ADC_THRESHOLD that are NOT counted as pressed still raise
+        // pressed_in_row (and so the threshold of every other key on this sense line),
+        // but are invisible. When there is at least one such hidden reading on this
+        // line, print every reading below ADC_THRESHOLD on the line, with the
+        // threshold that was applied.
+        adc10ksample_t line_threshold = pressed_in_row <= 1 ? 10000
+                                      : pressed_in_row == 2 ? 20000
+                                      : pressed_in_row == 3 ? 25000
+                                      : ADC_THRESHOLD;
+        bool any_hidden = false;
+        for (int col = 0; col < MATRIX_COLS; col++) {
+            if (voltages[row][col] < ADC_THRESHOLD && voltages[row][col] >= line_threshold) {
+                any_hidden = true;
+            }
+        }
+        if (any_hidden) {
+            uprintf("Diag scan %lu KSI%d n=%d thr=%d.%04dV:", (unsigned long)diag_scan, row, pressed_in_row,
+                    line_threshold / 10000, line_threshold % 10000);
+            for (int col = 0; col < MATRIX_COLS; col++) {
+                if (voltages[row][col] < ADC_THRESHOLD) {
+                    uprintf(" KSO%d=%d.%04d%s", col, voltages[row][col] / 10000, voltages[row][col] % 10000,
+                            voltages[row][col] < line_threshold ? "P" : "h");
+                }
+            }
+            uprintf("\n");
+        }
     }
+    diag_scan++;
 
    return changed;
 }
