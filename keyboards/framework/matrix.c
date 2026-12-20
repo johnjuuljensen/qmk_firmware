@@ -54,6 +54,10 @@ const adc10ksample_t ADC_THRESHOLD = (adc10ksample_t) 29000;
 bool have_slept = false;
 bool prev_lid_closed = false;
 
+#ifndef MATRIX_COL_SETTLE_US
+#    define MATRIX_COL_SETTLE_US 20
+#endif
+
 // DIAGNOSTIC: scan counter, to order and time readings in the debug console output
 static uint32_t diag_scan = 0;
 
@@ -344,6 +348,12 @@ bool matrix_scan_custom(matrix_row_t current_matrix[]) {
     for (int col = 0; col < MATRIX_COLS; col++) {
         // Drive column low so we can measure the resistors on each row in this column
         drive_col(col, false);
+
+        // Let the sense lines settle after the column switch before the first ADC read.
+        // Without this, sense line KSI0 (read first) still carries charge from the
+        // previous column: it reads pressed keys ~0.4 V too high and shows a phantom
+        // reading at the next column of the same line, which raises pressed_in_row.
+        wait_us(MATRIX_COL_SETTLE_US);
         for (int row = 0; row < MATRIX_ROWS; row++) {
             // Debug for keyboard. Row 5 and 6 don't seem to work
             //print("\n");
